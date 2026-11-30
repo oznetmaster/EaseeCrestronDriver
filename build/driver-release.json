@@ -7,9 +7,9 @@
       "project": "EaseeCrestronDriver/EaseeCrestronDriver.csproj",
       "manifest": "EaseeCrestronDriver/EaseeCrestronDriver.json",
       "payload": "EaseeCrestronDriver.pkg",
-      "displayName": "EaseeCrestronDriver",
+      "displayName": "Easee Charger Driver",
       "vendor": "Easee",
-      "category": "Electric Vehicle Charger"
+      "category": "Energy Automation"
     }
   ]
 }
