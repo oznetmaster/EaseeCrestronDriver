@@ -1,7 +1,9 @@
 ﻿using System.Reflection;
 
 using Crestron.DeviceDrivers.EntityModel;
+using Crestron.DeviceDrivers.EntityModel.Data;
 using Crestron.DeviceDrivers.SDK;
+using Crestron.DeviceDrivers.SDK.EntityModel;
 
 using EaseeChargerClient;
 
@@ -31,6 +33,43 @@ public sealed class ProcessorRuntimeTests
 			Assert.That (state.Definition.Properties.Keys, Does.Contain ("siteOptions"));
 			}
 		}
+	[Test]
+	public async Task ConfigurationReplay_PreservesAccountAndSelectionOnTileEdit ()
+		{
+		using var logger = new DriverLogger ("easee-replay-tests");
+		var observed = new TaskCompletionSource<(string User, string Password, string Site, string Charger)> (TaskCreationOptions.RunContinuationsAsynchronously);
+		int sessions = 0;
+		using var driver = CreateCore (logger, (user, password, site, charger, token) =>
+			{
+			Interlocked.Increment (ref sessions);
+			observed.TrySetResult ((user, password, site, charger));
+			return Task.Delay (Timeout.Infinite, token);
+			}, user => user == "synthetic@example.invalid" ? ("fixture-site", "fixture-charger") : null);
+		var callback = typeof (EaseeDriver).GetMethod ("ApplyConfiguration", BindingFlags.NonPublic | BindingFlags.Instance)!;
+		object? Replay (Dictionary<string, DriverEntityValue?> values) => callback.Invoke (driver,
+			[DataDrivenConfigurationController.ApplyConfigurationAction.ApplyAll, null, values]);
+
+		Assert.That (Replay (new ()
+			{
+			["Username"] = new DriverEntityValue ("synthetic@example.invalid"),
+			["Password"] = new DriverEntityValue ("synthetic-password")
+			}), Is.Null);
+		Assert.That (await Task.WhenAny (observed.Task, Task.Delay (TimeSpan.FromSeconds (5))), Is.SameAs (observed.Task));
+		Assert.That (await observed.Task, Is.EqualTo (("synthetic@example.invalid", "synthetic-password", "fixture-site", "fixture-charger")));
+
+		var worker = typeof (EaseeDriver).GetField ("_worker", BindingFlags.NonPublic | BindingFlags.Instance)!;
+		var initialWorker = (Task) worker.GetValue (driver)!;
+		Assert.That (Replay (new () { ["TilePlacement"] = new DriverEntityValue ("Home page") }), Is.Null);
+		Assert.Multiple (() =>
+			{
+			Assert.That (driver.SelectedSite, Is.EqualTo ("fixture-site"));
+			Assert.That (driver.SelectedCharger, Is.EqualTo ("fixture-charger"));
+			Assert.That (worker.GetValue (driver), Is.SameAs (initialWorker));
+			Assert.That (initialWorker.IsCompleted, Is.False);
+			Assert.That (Volatile.Read (ref sessions), Is.EqualTo (1));
+			});
+		}
+
 	[Test]
 	public void NativeTokenStoreCommitsThePairAndRefreshMarkerAndClearsOnlyItsOwnRecord ()
 		{
@@ -202,7 +241,8 @@ public sealed class ProcessorRuntimeTests
 		Assert.That (stops, Is.Zero);
 		}
 
-	private static EaseeDriver CreateCore (DriverLogger logger)
+	private static EaseeDriver CreateCore (DriverLogger logger, Func<string, string, string, string, CancellationToken, Task>? runSessionAsync = null,
+		Func<string, (string Site, string Charger)?>? loadSelection = null)
 		{
 		using var stream = typeof (ProcessorRuntimeTests).Assembly.GetManifestResourceStream ("EaseeDriver.Tests.Manifest")!;
 		using var reader = new StreamReader (stream);
@@ -215,7 +255,8 @@ public sealed class ProcessorRuntimeTests
 			Transformations = new Dictionary<string, ITransformation> (),
 			TransportConfigItems = new Dictionary<string, IList<ConfigurationItemDefinition>> ()
 			};
-		var args = new DriverControllerCreationArgs ("easee-unconfigured-unit", DataDirectory (), logger.AppLogger, null);
-		return new EaseeDriver (args, resources);
+		string id = runSessionAsync is null ? "easee-unconfigured-unit" : "easee-replay-" + Guid.NewGuid ().ToString ("N");
+		var args = new DriverControllerCreationArgs (id, DataDirectory (), logger.AppLogger, null);
+		return new EaseeDriver (args, resources, runSessionAsync, loadSelection);
 		}
 	}

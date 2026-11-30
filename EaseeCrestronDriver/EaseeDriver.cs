@@ -22,6 +22,8 @@ public sealed partial class EaseeDriver : ReflectedAttributeDriverEntity
 	private readonly object _stateLock = new ();
 	private readonly object _lifecycleLock = new ();
 	private readonly DriverControllerCreationArgs _creation;
+	private readonly Func<string, string, string, string, CancellationToken, Task> _runSessionAsync;
+	private readonly Func<string, (string Site, string Charger)?> _loadSelection;
 	private CancellationTokenSource? _cancellation;
 	private Task _worker = Task.CompletedTask;
 	private bool _disposed;
@@ -40,9 +42,18 @@ public sealed partial class EaseeDriver : ReflectedAttributeDriverEntity
 	/// <summary>Creates an instance using the host's configuration, logging and extension resources.</summary>
 	/// <param name="creationArgs">Host-assigned identity, data directory and logging services.</param>
 	/// <param name="resources">Resources resolved from this driver assembly.</param>
-	public EaseeDriver (DriverControllerCreationArgs creationArgs, DriverImplementationResources resources) : base (DriverController.RootControllerId)
+	public EaseeDriver (DriverControllerCreationArgs creationArgs, DriverImplementationResources resources)
+		: this (creationArgs, resources, null, null)
+		{
+		}
+
+	internal EaseeDriver (DriverControllerCreationArgs creationArgs, DriverImplementationResources resources,
+		Func<string, string, string, string, CancellationToken, Task>? runSessionAsync,
+		Func<string, (string Site, string Charger)?>? loadSelection) : base (DriverController.RootControllerId)
 		{
 		_creation = creationArgs;
+		_runSessionAsync = runSessionAsync ?? RunAsync;
+		_loadSelection = loadSelection ?? (user => new ProcessorSelectionStore (_creation.DriverId, user).Load ());
 		PublishCommandActivity ();
 		var configurationArgs = DataDrivenConfigurationControllerArgs.FromResources (creationArgs, resources, ControllerId);
 		ConfigurationController = new DelegateDataDrivenConfigurationController (configurationArgs, ApplyConfiguration, null, null);
@@ -82,7 +93,7 @@ public sealed partial class EaseeDriver : ReflectedAttributeDriverEntity
 		string password = Get (values, "Password") ?? _password;
 		if (string.IsNullOrWhiteSpace (user) || string.IsNullOrEmpty (password))
 			return new ConfigurationItemErrors (new Dictionary<string, string> { [string.IsNullOrWhiteSpace (user) ? "Username" : "Password"] = "Enter the Easee account credentials." }, "Account configuration is incomplete.");
-		var savedSelection = new ProcessorSelectionStore (_creation.DriverId, user).Load ();
+		var savedSelection = _loadSelection (user);
 		// The Account step has no site/charger fields. Its reconfiguration must not clear
 		// selections made by the extension pickers, including after a reload/backtrack.
 		string site = savedSelection?.Site ?? (user == _username ? SelectedSite : Get (values, "SiteId") ?? "");
@@ -158,7 +169,7 @@ public sealed partial class EaseeDriver : ReflectedAttributeDriverEntity
 						 {
 						 try
 							 {
-							 await RunAsync (username, password, site, charger, token).ConfigureAwait (false);
+							 await _runSessionAsync (username, password, site, charger, token).ConfigureAwait (false);
 							 break;
 							 }
 						 catch (OperationCanceledException) when (token.IsCancellationRequested) { break; }
