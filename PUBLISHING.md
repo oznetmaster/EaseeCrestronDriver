@@ -1,6 +1,6 @@
 # Repository and release workflow
 
-Public source: [oznetmaster/EaseeCrestronDriver](https://github.com/oznetmaster/EaseeCrestronDriver), branch `master`. The independent EaseeChargerClient has its own repository and release. The model comparison and intentional differences are recorded in [MODEL-COMPARISON.md](MODEL-COMPARISON.md).
+Public source: [oznetmaster/EaseeCrestronDriver](https://github.com/oznetmaster/EaseeCrestronDriver), branch `main`. The independent EaseeChargerClient has its own repository and release. The model comparison and intentional differences are recorded in [MODEL-COMPARISON.md](MODEL-COMPARISON.md).
 
 ## Required checks
 
@@ -30,6 +30,6 @@ The immutable 1.0.2 NuGet README contains repository-relative documentation link
 
 ## Processor-only releases
 
-Use **Release processor tests** from reviewed `master` for test-only changes. Its independent three-part version controls the test host, with the published SDK pinned and all source gates required. A dry run stages the test package, documentation, prepared test manifest, source identity and checksums. With `publish=true`, it creates `processor-tests-vVERSION` on the reviewed source and a GitHub release with `latest=false`. It does not publish or update the driver or either NuGet package. Runtime changes require a product release instead.
+Use **Release processor tests** from the reviewed default branch for test-only changes. Its independent three-part version controls the test host, with the published SDK pinned and all source gates required. A dry run stages the test package, documentation, prepared test manifest, source identity and checksums. With `publish=true`, it creates `processor-tests-vVERSION` on the reviewed source and a GitHub release with `latest=false`. It does not publish or update the driver or either NuGet package. Runtime changes require a product release instead.
 
 The shipping driver/core remain net472; desktop workflow/discovery/Android tools remain separate .NET 10 projects. No code-signing certificate, Windows security-policy change, processor reboot or charger command is part of publication.

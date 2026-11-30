@@ -57,11 +57,14 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           TEST_VERSION: ${{ inputs.version }}
           REQUIRED_RELEASE_CHECKS: ${{ vars.RELEASE_REQUIRED_CHECKS }}
           REQUIRED_HOSTED_WORKFLOWS: '["tests.yml","workflow-discovery.yml","nunit5-policy.yml"]'
         run: |
-          if($env:GITHUB_REF -cne 'refs/heads/master' -or $env:TEST_VERSION -notmatch '^\d+\.\d+\.\d+$'){throw 'Run from master with a three-part test-host version.'}
+          if (!$env:DEFAULT_BRANCH -or $env:GITHUB_REF -cne "refs/heads/$env:DEFAULT_BRANCH" -or $env:TEST_VERSION -notmatch '^\d+\.\d+\.\d+$') {
+            throw 'Run from the default branch with a three-part test-host version.'
+          }
       - name: Verify shared release policy
         uses: oznetmaster/CrestronHomeNUnit/.github/actions/release-validation@2ae8197c6685099c2133e7bb962d1f3568aae9c3
         with:
